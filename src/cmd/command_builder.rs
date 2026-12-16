@@ -36,7 +36,24 @@ pub fn unpack_path(path: &str) -> Result<String> {
 pub fn unpack_path_to_dir(path: &str, target_dir: &Path) -> Result<String> {
     fs::create_dir_all(target_dir)?;
 
-    Ok(format!("tar -xvf '{path}' -C '{}'", target_dir.display()))
+    let archive_path = quote_for_shell(path);
+    let target_path = quote_for_shell(&target_dir.to_string_lossy());
+
+    let use_unzip = Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("cbz")
+        });
+    if use_unzip {
+        Ok(format!("unzip -o {archive_path} -d {target_path}"))
+    } else {
+        Ok(format!("tar -xvf {archive_path} -C {target_path}"))
+    }
+}
+
+fn quote_for_shell(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 pub fn unpack_all_in_path(path: &str) -> Result<String> {
@@ -162,8 +179,27 @@ mod tests {
     fn extract_all_respects_archive_wildcard() {
         let command = unpack_all_in_path("./resources/test/archives/*.zip").unwrap();
 
-        assert!(command.contains("resources_archive.zip"));
+        assert!(command.contains("unzip -o 'resources/test/archives/resources_archive.zip'"));
         assert!(!command.contains("resources_archive.tar"));
+    }
+
+    #[test]
+    fn extract_all_unzips_every_zip_in_directory() {
+        let archives_dir =
+            env::temp_dir().join(format!("zip-tar-cli-multiple-zips-{}", std::process::id()));
+        fs::create_dir_all(&archives_dir).unwrap();
+        let first_archive = archives_dir.join("first.zip");
+        let second_archive = archives_dir.join("second.zip");
+        fs::write(&first_archive, []).unwrap();
+        fs::write(&second_archive, []).unwrap();
+
+        let command = unpack_all_in_path(archives_dir.to_str().unwrap()).unwrap();
+
+        assert_eq!(command.matches("unzip -o").count(), 2);
+        assert!(command.contains(&first_archive.to_string_lossy().to_string()));
+        assert!(command.contains(&second_archive.to_string_lossy().to_string()));
+
+        fs::remove_dir_all(archives_dir).unwrap();
     }
 
     #[test]

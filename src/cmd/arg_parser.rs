@@ -130,7 +130,7 @@ mod tests {
         for arg in ["-xa", "-ax", "--extract-all"] {
             let cmd = parse_cmd(arg, &metadata).unwrap();
             assert!(cmd.contains("tar -xvf 'resources/test/archives/resources_archive.tar'"));
-            assert!(cmd.contains("tar -xvf 'resources/test/archives/resources_archive.zip'"));
+            assert!(cmd.contains("unzip -o 'resources/test/archives/resources_archive.zip'"));
             assert!(cmd.contains(" && "));
         }
     }
